@@ -20,9 +20,9 @@
         inherit (pkgs) lib;
       in
       rec {
-        packages.default = pkgs.stdenv.mkDerivation (finalAttrs: {
+        packages.default = pkgs.stdenvNoCC.mkDerivation (finalAttrs: {
           pname = "topiary-yuck";
-          version = "0.1.0";
+          version = "0.1.1";
 
           src = ./.;
 
@@ -37,7 +37,7 @@
           installPhase = ''
             mkdir -p $out/bin
             cp ./topiary-yuck.sh $out/bin/topiary-yuck
-            chmod ugo+x $out/bin/topiary-yuck
+            chmod +x $out/bin/topiary-yuck
             wrapProgram $out/bin/topiary-yuck \
               --prefix PATH : ${lib.makeBinPath [ pkgs.topiary ]}
 
