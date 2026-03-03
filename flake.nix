@@ -40,20 +40,25 @@
             topiary
           ];
 
-          installPhase = ''
-            mkdir -p $out/bin
-            cp ./topiary-yuck.sh $out/bin/topiary-yuck
-            chmod +x $out/bin/topiary-yuck
-            wrapProgram $out/bin/topiary-yuck \
-              --prefix PATH : ${lib.makeBinPath [ pkgs.topiary ]}
+          installPhase = let
+            languagesConfigName =
+              if withBuiltGrammars
+              then "languages.json"
+              else "languages.ncl";
+            languagesConfigFile =
+              if withBuiltGrammars
+              then languagesConfig
+              else "$src/languages.ncl";
+          in
+            ''
+              mkdir -p $out/{bin,share}
+              makeWrapper ${lib.getExe pkgs.topiary} $out/bin/topiary-yuck \
+                --set TOPIARY_CONFIG_FILE "$out/share/${languagesConfigName}" \
+                --set TOPIARY_LANGUAGE_DIR "$out/share/languages"
 
-            cp -r ./languages $out/bin/languages
-          ''
-          + lib.optionalString withBuiltGrammars "cp ${languagesConfig} $out/bin/languages.json"
-          + lib.optionalString (!withBuiltGrammars) "cp ./languages.ncl $out/bin/languages.ncl";
-          fixupPhase = lib.optionalString withBuiltGrammars ''
-            sed -i "s/languages.ncl/languages.json/" $out/bin/.topiary-yuck-wrapped
-          '';
+              cp -r $src/languages $out/share/languages
+              cp ${languagesConfigFile} $out/share/${languagesConfigName}
+            '';
 
           meta = {
             description = "Simple shell script wrapper around topiary to format yuck files more easily";
