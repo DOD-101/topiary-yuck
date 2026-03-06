@@ -4,6 +4,10 @@
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs?ref=nixos-unstable";
     flake-utils.url = "github:numtide/flake-utils";
+    topiary = {
+      url = "github:topiary/topiary";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -11,18 +15,20 @@
       nixpkgs,
       flake-utils,
       ...
-    }:
+    } @ inputs:
     flake-utils.lib.eachDefaultSystem (
       system:
       let
         pkgs = import nixpkgs { inherit system; };
 
         inherit (pkgs) lib;
-      in
-      rec {
-        packages.default = pkgs.stdenv.mkDerivation (finalAttrs: {
+
+        topiaryLib = inputs.topiary.outputs.lib."${system}";
+        languagesConfig = topiaryLib.prefetchLanguagesFile ./languages.ncl;
+
+        package = { withBuiltGrammars ? false }: pkgs.stdenvNoCC.mkDerivation (finalAttrs: {
           pname = "topiary-yuck";
-          version = "0.1.0";
+          version = "0.1.1";
 
           src = ./.;
 
@@ -34,16 +40,25 @@
             topiary
           ];
 
-          installPhase = ''
-            mkdir -p $out/bin
-            cp ./topiary-yuck.sh $out/bin/topiary-yuck
-            chmod ugo+x $out/bin/topiary-yuck
-            wrapProgram $out/bin/topiary-yuck \
-              --prefix PATH : ${lib.makeBinPath [ pkgs.topiary ]}
+          installPhase = let
+            languagesConfigName =
+              if withBuiltGrammars
+              then "languages.json"
+              else "languages.ncl";
+            languagesConfigFile =
+              if withBuiltGrammars
+              then languagesConfig
+              else "$src/languages.ncl";
+          in
+            ''
+              mkdir -p $out/{bin,share}
+              makeWrapper ${lib.getExe pkgs.topiary} $out/bin/topiary-yuck \
+                --set TOPIARY_CONFIG_FILE "$out/share/${languagesConfigName}" \
+                --set TOPIARY_LANGUAGE_DIR "$out/share/languages"
 
-            cp ./languages.ncl $out/bin/languages.ncl
-            cp -r ./languages $out/bin/languages
-          '';
+              cp -r $src/languages $out/share/languages
+              cp ${languagesConfigFile} $out/share/${languagesConfigName}
+            '';
 
           meta = {
             description = "Simple shell script wrapper around topiary to format yuck files more easily";
@@ -51,6 +66,12 @@
             license = lib.licenses.mit;
           };
         });
+      in
+      rec {
+        packages = {
+          default = package {};
+          withBuiltGrammars = package { withBuiltGrammars = true; };
+        };
 
         devShells.default = pkgs.mkShell {
           buildInputs = with pkgs; [
